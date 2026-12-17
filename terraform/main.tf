@@ -18,6 +18,14 @@ resource "azurerm_kubernetes_cluster" "main" {
     # Lets Terraform swap node pool settings like vm_size without
     # recreating the whole cluster.
     temporary_name_for_rotation = "defaulttmp"
+
+    # Matches Azure's defaults so Terraform doesn't strip them. max_surge
+    # adds extra nodes during upgrades so workloads move before old nodes drain.
+    upgrade_settings {
+      max_surge                     = "10%"
+      drain_timeout_in_minutes      = 0
+      node_soak_duration_in_minutes = 0
+    }
   }
 
   identity {
