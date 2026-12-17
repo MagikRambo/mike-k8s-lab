@@ -13,6 +13,16 @@ terraform {
       version = "~> 2.0"
     }
   }
+
+  # Lives in the storage account this config creates. On a brand-new
+  # subscription, comment this out for the first apply, then run
+  # `terraform init -migrate-state` to move the state here.
+  backend "azurerm" {
+    resource_group_name  = "mike-dev-tfstate-rg"
+    storage_account_name = "mikedevtfstate"
+    container_name       = "tfstate"
+    key                  = "bootstrap.tfstate"
+  }
 }
 
 provider "azurerm" {

@@ -60,9 +60,14 @@ jobs:
       - name: Setup Terraform
         uses: hashicorp/setup-terraform@v3
 
-      - name: Terraform Init
+      # Bootstrap's state lives in the storage account it's about to destroy,
+      # so move the state onto the runner first and destroy from there.
+      - name: Terraform Init (move state to runner)
         working-directory: bootstrap
-        run: terraform init
+        run: |
+          terraform init -input=false
+          printf 'terraform {\n  backend "local" {}\n}\n' > backend_override.tf
+          terraform init -input=false -migrate-state -force-copy
 
       - name: Terraform Destroy
         working-directory: bootstrap

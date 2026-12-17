@@ -37,14 +37,23 @@ resource "azurerm_role_assignment" "github_actions_contributor" {
   principal_id         = azuread_service_principal.github_actions.object_id
 }
 
+# Lets the CI principal create and remove role assignments, such as the
+# cluster's AcrPull role. Already applied in Azure; declared here so the
+# code matches what's deployed.
+resource "azurerm_role_assignment" "github_actions_user_access_admin" {
+  scope                = data.azurerm_subscription.current.id
+  role_definition_name = "User Access Administrator"
+  principal_id         = azuread_service_principal.github_actions.object_id
+}
+
 # Store Azure credentials in 1Password
 data "onepassword_vault" "main" {
   name = var.op_vault_name
 }
 
 resource "onepassword_item" "azure_credentials" {
-  vault = data.onepassword_vault.main.uuid
-  title = "Azure Service Principal - GitHub Actions"
+  vault    = data.onepassword_vault.main.uuid
+  title    = "Azure Service Principal - GitHub Actions"
   category = "login"
 
   section {
