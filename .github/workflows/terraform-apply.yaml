@@ -77,13 +77,30 @@ jobs:
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
 
-      - name: Upload plan
+      # The saved plan holds real state values (e.g. the AKS admin
+      # kubeconfig), and artifacts in a public repo can be downloaded by any
+      # signed-in GitHub user, so it's only uploaded encrypted.
+      - name: Encrypt plan
+        if: steps.plan.outputs.exitcode == '2'
+        env:
+          TF_PLAN_ENCRYPTION_KEY: ${{ secrets.TF_PLAN_ENCRYPTION_KEY }}
+        run: |
+          if [ -z "$TF_PLAN_ENCRYPTION_KEY" ]; then
+            echo "::error::Secret TF_PLAN_ENCRYPTION_KEY is not set."
+            exit 1
+          fi
+          gpg --batch --yes --quiet --pinentry-mode loopback --passphrase-fd 0 \
+            --symmetric --cipher-algo AES256 --output tfplan.gpg tfplan <<< "$TF_PLAN_ENCRYPTION_KEY"
+          rm -f tfplan
+
+      - name: Upload encrypted plan
         if: steps.plan.outputs.exitcode == '2'
         uses: actions/upload-artifact@v4
         with:
           name: tfplan
-          path: terraform/tfplan
+          path: terraform/tfplan.gpg
           retention-days: 1
+          if-no-files-found: error
 
   apply:
     name: Terraform Apply
@@ -120,11 +137,20 @@ jobs:
       - name: Terraform Init
         run: terraform init -input=false
 
-      - name: Download plan
+      - name: Download encrypted plan
         uses: actions/download-artifact@v4
         with:
           name: tfplan
           path: terraform
+
+      # gpg also fails here if the file was altered after encryption.
+      - name: Decrypt plan
+        env:
+          TF_PLAN_ENCRYPTION_KEY: ${{ secrets.TF_PLAN_ENCRYPTION_KEY }}
+        run: |
+          gpg --batch --yes --quiet --pinentry-mode loopback --passphrase-fd 0 \
+            --decrypt --output tfplan tfplan.gpg <<< "$TF_PLAN_ENCRYPTION_KEY"
+          rm -f tfplan.gpg
 
       # Applies exactly what was planned. If state changed since the plan,
       # Terraform refuses the stale plan and you can simply re-run.
