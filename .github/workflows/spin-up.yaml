@@ -1,4 +1,5 @@
-# Spins up the mike-dev-aks cluster
+# Spins up the mike-dev-aks cluster after a tear-down.
+# App deployments live in each app repo (e.g. oura_health_app).
 
 name: Spin up
 
@@ -35,55 +36,3 @@ jobs:
       - name: Terraform Apply
         working-directory: terraform
         run: terraform apply -auto-approve
-
-  deploy:
-    name: Deploy to AKS
-    runs-on: ubuntu-latest
-    needs: terraform # waits for the cluster to exist
-
-    steps:
-      - name: Checkout
-        uses: actions/checkout@v4
-
-      - name: Load Azure credentials from 1Password
-        uses: 1password/load-secrets-action@v2
-        with:
-          export-env: true
-        env:
-          OP_SERVICE_ACCOUNT_TOKEN: ${{ secrets.OP_SERVICE_ACCOUNT_TOKEN }}
-          AZURE_CLIENT_ID: "op://${{ vars.OP_VAULT_NAME || 'dev' }}/Azure Service Principal - GitHub Actions/Azure Credentials/AZURE_CLIENT_ID"
-          AZURE_CLIENT_SECRET: "op://${{ vars.OP_VAULT_NAME || 'dev' }}/Azure Service Principal - GitHub Actions/Azure Credentials/AZURE_CLIENT_SECRET"
-          AZURE_SUBSCRIPTION_ID: "op://${{ vars.OP_VAULT_NAME || 'dev' }}/Azure Service Principal - GitHub Actions/Azure Credentials/AZURE_SUBSCRIPTION_ID"
-          AZURE_TENANT_ID: "op://${{ vars.OP_VAULT_NAME || 'dev' }}/Azure Service Principal - GitHub Actions/Azure Credentials/AZURE_TENANT_ID"
-
-      - name: Azure Login
-        uses: azure/login@v1
-        with:
-          creds: >
-            {
-              "clientId": "${{ env.AZURE_CLIENT_ID }}",
-              "clientSecret": "${{ env.AZURE_CLIENT_SECRET }}",
-              "subscriptionId": "${{ env.AZURE_SUBSCRIPTION_ID }}",
-              "tenantId": "${{ env.AZURE_TENANT_ID }}"
-            }
-
-      - name: get AKS Credentials
-        run: az aks get-credentials --resource-group mike-dev-rg --name mike-dev-aks
-
-      - name: Push Image to ACR
-        run: |
-          az acr login --name magikrambo --resource-group mike-dev-rg
-          docker build --platform linux/amd64 -t magikrambo.azurecr.io/oura-health-app:latest .
-          docker push magikrambo.azurecr.io/oura-health-app:latest
-
-      - name: Create Kubernetes Secret
-        run: |
-          kubectl create secret generic oura-secrets \
-             --from-literal="OURA_CLIENT_ID=${{ secrets.OURA_CLIENT_ID }}" \
-             --from-literal="OURA_CLIENT_SECRET=${{ secrets.OURA_CLIENT_SECRET }}" \
-             --from-literal="OURA_REDIRECT_URI=${{ secrets.OURA_REDIRECT_URI }}" \
-             --from-literal="OURA_SCOPE=${{ secrets.OURA_SCOPE }}" \
-             --dry-run=client -o yaml | kubectl apply -f -
-
-      - name: Apply Kubernetes Manifests
-        run: kubectl apply -f k8s-deployment.yaml
