@@ -1,0 +1,158 @@
+# Applies Terraform changes to the cluster (e.g. Kubernetes upgrades) when
+# terraform/ changes land on main, or on demand from the Actions tab.
+#
+# Flow: plan -> (approval, if the "production" environment has required
+# reviewers) -> apply the exact saved plan. Apply is skipped when there are
+# no changes.
+
+name: Terraform Apply
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "terraform/**"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# Never run two applies against the same state at once; queue instead.
+concurrency:
+  group: terraform-apply
+  cancel-in-progress: false
+
+jobs:
+  plan:
+    name: Terraform Plan
+    runs-on: ubuntu-latest
+    outputs:
+      has_changes: ${{ steps.plan.outputs.exitcode == '2' }}
+    defaults:
+      run:
+        working-directory: terraform
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Load Azure credentials from 1Password
+        uses: 1password/load-secrets-action@v2
+        with:
+          export-env: true
+        env:
+          OP_SERVICE_ACCOUNT_TOKEN: ${{ secrets.OP_SERVICE_ACCOUNT_TOKEN }}
+          ARM_CLIENT_ID: "op://${{ vars.OP_VAULT_NAME || 'dev' }}/Azure Service Principal - GitHub Actions/Azure Credentials/AZURE_CLIENT_ID"
+          ARM_CLIENT_SECRET: "op://${{ vars.OP_VAULT_NAME || 'dev' }}/Azure Service Principal - GitHub Actions/Azure Credentials/AZURE_CLIENT_SECRET"
+          ARM_SUBSCRIPTION_ID: "op://${{ vars.OP_VAULT_NAME || 'dev' }}/Azure Service Principal - GitHub Actions/Azure Credentials/AZURE_SUBSCRIPTION_ID"
+          ARM_TENANT_ID: "op://${{ vars.OP_VAULT_NAME || 'dev' }}/Azure Service Principal - GitHub Actions/Azure Credentials/AZURE_TENANT_ID"
+
+      - name: Setup Terraform
+        uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_wrapper: false
+
+      - name: Terraform Init
+        run: terraform init -input=false
+
+      - name: Terraform Plan
+        id: plan
+        run: |
+          set +e
+          terraform plan -input=false -no-color -lock-timeout=5m -detailed-exitcode -out=tfplan > plan.txt 2>&1
+          code=$?
+          set -e
+          cat plan.txt
+          echo "exitcode=$code" >> "$GITHUB_OUTPUT"
+          if [ "$code" -ne 0 ] && [ "$code" -ne 2 ]; then exit "$code"; fi
+
+      - name: Write job summary
+        if: always() && steps.plan.outcome != 'skipped'
+        run: |
+          {
+            echo "## Terraform Plan"
+            if [ "${{ steps.plan.outputs.exitcode }}" = "0" ]; then echo "No changes. Apply will be skipped."; fi
+            echo '```'
+            tail -c 60000 plan.txt 2>/dev/null || echo "No plan output"
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      # The saved plan holds real state values (e.g. the AKS admin
+      # kubeconfig), and artifacts in a public repo can be downloaded by any
+      # signed-in GitHub user, so it's only uploaded encrypted.
+      - name: Encrypt plan
+        if: steps.plan.outputs.exitcode == '2'
+        env:
+          TF_PLAN_ENCRYPTION_KEY: ${{ secrets.TF_PLAN_ENCRYPTION_KEY }}
+        run: |
+          if [ -z "$TF_PLAN_ENCRYPTION_KEY" ]; then
+            echo "::error::Secret TF_PLAN_ENCRYPTION_KEY is not set."
+            exit 1
+          fi
+          gpg --batch --yes --quiet --pinentry-mode loopback --passphrase-fd 0 \
+            --symmetric --cipher-algo AES256 --output tfplan.gpg tfplan <<< "$TF_PLAN_ENCRYPTION_KEY"
+          rm -f tfplan
+
+      - name: Upload encrypted plan
+        if: steps.plan.outputs.exitcode == '2'
+        uses: actions/upload-artifact@v4
+        with:
+          name: tfplan
+          path: terraform/tfplan.gpg
+          retention-days: 1
+          if-no-files-found: error
+
+  apply:
+    name: Terraform Apply
+    runs-on: ubuntu-latest
+    needs: plan
+    if: needs.plan.outputs.has_changes == 'true'
+    # Add required reviewers to this environment in
+    # Settings > Environments to approve each apply after reviewing the plan.
+    environment: production
+    defaults:
+      run:
+        working-directory: terraform
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Load Azure credentials from 1Password
+        uses: 1password/load-secrets-action@v2
+        with:
+          export-env: true
+        env:
+          OP_SERVICE_ACCOUNT_TOKEN: ${{ secrets.OP_SERVICE_ACCOUNT_TOKEN }}
+          ARM_CLIENT_ID: "op://${{ vars.OP_VAULT_NAME || 'dev' }}/Azure Service Principal - GitHub Actions/Azure Credentials/AZURE_CLIENT_ID"
+          ARM_CLIENT_SECRET: "op://${{ vars.OP_VAULT_NAME || 'dev' }}/Azure Service Principal - GitHub Actions/Azure Credentials/AZURE_CLIENT_SECRET"
+          ARM_SUBSCRIPTION_ID: "op://${{ vars.OP_VAULT_NAME || 'dev' }}/Azure Service Principal - GitHub Actions/Azure Credentials/AZURE_SUBSCRIPTION_ID"
+          ARM_TENANT_ID: "op://${{ vars.OP_VAULT_NAME || 'dev' }}/Azure Service Principal - GitHub Actions/Azure Credentials/AZURE_TENANT_ID"
+
+      - name: Setup Terraform
+        uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_wrapper: false
+
+      - name: Terraform Init
+        run: terraform init -input=false
+
+      - name: Download encrypted plan
+        uses: actions/download-artifact@v4
+        with:
+          name: tfplan
+          path: terraform
+
+      # gpg also fails here if the file was altered after encryption.
+      - name: Decrypt plan
+        env:
+          TF_PLAN_ENCRYPTION_KEY: ${{ secrets.TF_PLAN_ENCRYPTION_KEY }}
+        run: |
+          gpg --batch --yes --quiet --pinentry-mode loopback --passphrase-fd 0 \
+            --decrypt --output tfplan tfplan.gpg <<< "$TF_PLAN_ENCRYPTION_KEY"
+          rm -f tfplan.gpg
+
+      # Applies exactly what was planned. If state changed since the plan,
+      # Terraform refuses the stale plan and you can simply re-run.
+      - name: Terraform Apply
+        run: terraform apply -input=false -lock-timeout=5m tfplan
