@@ -7,12 +7,17 @@ resource "azurerm_kubernetes_cluster" "main" {
   location            = azurerm_resource_group.main.location
   resource_group_name = azurerm_resource_group.main.name
   dns_prefix          = "mike-dev"
-  oidc_issuer_enabled = true # <-- add this line
+  oidc_issuer_enabled = true
+  kubernetes_version  = var.kubernetes_version
 
   default_node_pool {
-    name       = "default"
-    node_count = 1
-    vm_size    = "Standard_B2s"
+    name                 = "default"
+    node_count           = 1
+    vm_size              = "Standard_B2s"
+    orchestrator_version = var.kubernetes_version
+    # Lets Terraform swap node pool settings like vm_size without
+    # recreating the whole cluster.
+    temporary_name_for_rotation = "defaulttmp"
   }
 
   identity {
