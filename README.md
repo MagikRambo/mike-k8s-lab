@@ -44,6 +44,7 @@ flowchart LR
 | `bootstrap/` | One-time foundation: the storage account for remote state, and the service principal GitHub Actions uses. Its credentials are written straight into 1Password, never into GitHub. |
 | `terraform/` | The platform itself: resource group, AKS cluster, container registry, and the AcrPull role so the cluster can pull images. |
 | `.github/workflows/` | CI/CD for the platform (below). |
+| `docs/platform-roadmap.md` | Learning roadmap for what to add to the platform next. |
 
 ## How a change ships
 
