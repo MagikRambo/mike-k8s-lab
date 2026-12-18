@@ -34,4 +34,4 @@ jobs:
 
       - name: Terraform Destroy
         working-directory: terraform
-        run: terraform destroy -auto-approve -var-file=mike-dev-aks/mike-dev-aks.tfvars
+        run: terraform destroy -auto-approve -var-file=dev/mike-dev-aks.tfvars

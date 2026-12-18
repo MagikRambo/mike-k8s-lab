@@ -1,5 +1,5 @@
 # Values for the mike-dev-aks environment.
-# Pass with: terraform plan -var-file=mike-dev-aks/mike-dev-aks.tfvars
+# Pass with: terraform plan -var-file=dev/mike-dev-aks.tfvars
 
 resource_group_name = "mike-dev-rg"
 location            = "East US"

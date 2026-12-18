@@ -59,7 +59,7 @@ jobs:
         id: plan
         run: |
           set +e
-          terraform plan -input=false -no-color -var-file=mike-dev-aks/mike-dev-aks.tfvars -lock-timeout=5m -detailed-exitcode -out=tfplan > plan.txt 2>&1
+          terraform plan -input=false -no-color -var-file=dev/mike-dev-aks.tfvars -lock-timeout=5m -detailed-exitcode -out=tfplan > plan.txt 2>&1
           code=$?
           set -e
           cat plan.txt

@@ -1,6 +1,6 @@
 # Environment-specific values have no default, so a run without
 # -var-file fails instead of silently using another environment's values.
-# Set them in mike-dev-aks/mike-dev-aks.tfvars.
+# Set them in dev/mike-dev-aks.tfvars.
 
 variable "resource_group_name" {
   description = "Resource group for the AKS cluster and ACR"
