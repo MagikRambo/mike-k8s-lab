@@ -8,7 +8,7 @@ cluster_name = "mike-dev-aks"
 dns_prefix   = "mike-dev"
 
 # Raise one minor version at a time (AKS can't skip minors).
-kubernetes_version = "1.34"
+kubernetes_version = "1.35"
 
 node_count = 1
 vm_size    = "Standard_B2s"
