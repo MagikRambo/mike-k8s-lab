@@ -71,7 +71,7 @@ flowchart LR
    ```bash
    az aks get-versions --location eastus -o table
    ```
-2. Set `kubernetes_version` in `terraform/variables.tf`. Pin the current
+2. Set `kubernetes_version` in `terraform/mike-dev-aks/mike-dev-aks.tfvars`. Pin the current
    version first so the plan shows no change, then raise it one minor version
    at a time (AKS doesn't allow skipping minor versions).
 3. Open a PR, review the plan, merge, and approve the apply.

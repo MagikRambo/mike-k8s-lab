@@ -1,19 +1,22 @@
 resource "azurerm_resource_group" "main" {
   name     = var.resource_group_name
   location = var.location
+  tags     = var.tags
 }
+
 resource "azurerm_kubernetes_cluster" "main" {
   name                = var.cluster_name
   location            = azurerm_resource_group.main.location
   resource_group_name = azurerm_resource_group.main.name
-  dns_prefix          = "mike-dev"
+  dns_prefix          = var.dns_prefix
   oidc_issuer_enabled = true
   kubernetes_version  = var.kubernetes_version
+  tags                = var.tags
 
   default_node_pool {
     name                 = "default"
-    node_count           = 1
-    vm_size              = "Standard_B2s"
+    node_count           = var.node_count
+    vm_size              = var.vm_size
     orchestrator_version = var.kubernetes_version
     # Lets Terraform swap node pool settings like vm_size without
     # recreating the whole cluster.
@@ -32,12 +35,14 @@ resource "azurerm_kubernetes_cluster" "main" {
     type = "SystemAssigned"
   }
 }
+
 resource "azurerm_container_registry" "acr" {
-  name                = "magikrambo"
+  name                = var.acr_name
   resource_group_name = azurerm_resource_group.main.name
   location            = azurerm_resource_group.main.location
-  sku                 = "Basic"
+  sku                 = var.acr_sku
   admin_enabled       = false
+  tags                = var.tags
 }
 
 resource "azurerm_role_assignment" "acr_pull" {

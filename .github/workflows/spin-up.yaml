@@ -35,4 +35,4 @@ jobs:
 
       - name: Terraform Apply
         working-directory: terraform
-        run: terraform apply -auto-approve
+        run: terraform apply -auto-approve -var-file=mike-dev-aks/mike-dev-aks.tfvars
