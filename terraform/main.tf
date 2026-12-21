@@ -17,6 +17,7 @@ resource "azurerm_kubernetes_cluster" "main" {
     name                 = "default"
     node_count           = var.node_count
     vm_size              = var.vm_size
+    os_disk_size_gb      = var.os_disk_size_gb
     orchestrator_version = var.kubernetes_version
     # Lets Terraform swap node pool settings like vm_size without
     # recreating the whole cluster.

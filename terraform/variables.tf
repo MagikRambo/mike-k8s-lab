@@ -50,6 +50,17 @@ variable "vm_size" {
   default     = "Standard_B2s"
 }
 
+variable "os_disk_size_gb" {
+  description = "OS disk size in GB for each node. AKS defaults to 128 GB, billed as a Premium P10 disk (~$20/mo); 32 GB is a P4 (~$5/mo)."
+  type        = number
+  default     = 32
+
+  validation {
+    condition     = var.os_disk_size_gb >= 30
+    error_message = "os_disk_size_gb must be at least 30."
+  }
+}
+
 variable "acr_name" {
   description = "Azure Container Registry name. Must be globally unique, 5-50 alphanumeric characters."
   type        = string

@@ -63,7 +63,7 @@ flowchart LR
 | Terraform Plan | PR to `main` touching `terraform/`, or manual | Plan and comment on the PR |
 | Terraform Apply | Push to `main` touching `terraform/`, or manual | Gated apply of the saved plan |
 | Spin up | Manual | Recreate the cluster after a tear-down |
-| Tear Down | Manual | Destroy the cluster to save cost (keeps state and bootstrap) |
+| Tear Down | Nightly at 06:00 UTC, or manual | Destroy the cluster to save cost (keeps ACR, state and bootstrap) |
 | Decommission | Manual | Destroy everything, including bootstrap |
 
 ## Upgrading Kubernetes
@@ -95,9 +95,10 @@ ones drain.
   (gpg) before upload. Decryption fails if the file is tampered with.
 - **One apply at a time.** A concurrency group queues applies. Together with
   blob-lease state locking, this keeps two runs from racing on the same state.
-- **Cost control.** The cluster can be torn down and recreated on demand.
-  Remote state and the service principal live in `bootstrap/` and survive a
-  tear-down.
+- **Cost control.** The cluster is torn down every night and recreated on
+  demand with Spin up, so a forgotten cluster can't use up the month's Azure
+  credits. The tear-down removes only the cluster: ACR (and its images),
+  remote state and the service principal in `bootstrap/` all survive it.
 - **Safe node pool changes.** `temporary_name_for_rotation` lets Terraform
   rotate node pool settings such as VM size without recreating the cluster.
 
