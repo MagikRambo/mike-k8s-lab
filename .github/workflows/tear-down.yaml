@@ -1,13 +1,25 @@
-#Workflow to tear down the cluster to save money on usage
+# Tears down the AKS cluster to save money while it isn't in use.
+# Runs every night so a forgotten cluster can't use up the month's credits,
+# and can be run by hand. Only the cluster (and its AcrPull role) is
+# destroyed: the resource group and ACR stay, so pushed images survive.
+# Bring the cluster back with the Spin up workflow.
 
 name: Tear Down
 
 on:
+  schedule:
+    # 06:00 UTC = 1 AM US Eastern (EST). Cron only runs on the default branch.
+    - cron: "0 6 * * *"
   workflow_dispatch:
+
+# Shares the apply queue, so a tear-down never runs during an apply.
+concurrency:
+  group: terraform-apply
+  cancel-in-progress: false
 
 jobs:
   destroy:
-    name: Terraform Destory
+    name: Terraform Destroy (cluster only)
     runs-on: ubuntu-latest
 
     steps:
@@ -34,4 +46,6 @@ jobs:
 
       - name: Terraform Destroy
         working-directory: terraform
-        run: terraform destroy -auto-approve -var-file=dev/mike-dev-aks.tfvars
+        # -target also removes resources that depend on the cluster, such as
+        # the AcrPull role assignment. ACR and the resource group are kept.
+        run: terraform destroy -auto-approve -var-file=dev/mike-dev-aks.tfvars -target=azurerm_kubernetes_cluster.main

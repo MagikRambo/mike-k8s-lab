@@ -1,10 +1,19 @@
-# Spins up the mike-dev-aks cluster after a tear-down.
-# App deployments live in each app repo (e.g. oura_health_app).
+# Spins up the mike-dev-aks cluster after a tear-down (the nightly one or a
+# manual run). ACR and the resource group survive a tear-down, so this
+# recreates only the cluster and its AcrPull role. It's a no-op if the
+# cluster is already up. App deployments live in each app repo
+# (e.g. oura_health_app).
 
 name: Spin up
 
 on:
   workflow_dispatch:
+
+# Shares the apply queue with Terraform Apply and Tear Down, so a spin-up
+# never races a tear-down on the same state.
+concurrency:
+  group: terraform-apply
+  cancel-in-progress: false
 
 jobs:
   terraform:
@@ -35,4 +44,32 @@ jobs:
 
       - name: Terraform Apply
         working-directory: terraform
-        run: terraform apply -auto-approve -var-file=dev/mike-dev-aks.tfvars
+        run: terraform apply -auto-approve -input=false -var-file=dev/mike-dev-aks.tfvars
+
+      # Fail the run unless the node is actually Ready, so a green run means
+      # the cluster is usable.
+      - name: Wait for nodes to be Ready
+        run: |
+          az login --service-principal --username "$ARM_CLIENT_ID" --password "$ARM_CLIENT_SECRET" --tenant "$ARM_TENANT_ID" --output none
+          az account set --subscription "$ARM_SUBSCRIPTION_ID"
+          az aks get-credentials --resource-group "$RESOURCE_GROUP" --name "$CLUSTER_NAME" --admin --overwrite-existing --file "$RUNNER_TEMP/kubeconfig"
+          export KUBECONFIG="$RUNNER_TEMP/kubeconfig"
+          kubectl wait --for=condition=Ready nodes --all --timeout=10m
+          kubectl get nodes -o wide
+        env:
+          RESOURCE_GROUP: mike-dev-rg
+          CLUSTER_NAME: mike-dev-aks
+
+      - name: Summary
+        run: |
+          {
+            echo "### Cluster is up"
+            echo
+            echo "Connect with:"
+            echo
+            echo '```bash'
+            echo "az aks get-credentials --resource-group mike-dev-rg --name mike-dev-aks --overwrite-existing"
+            echo '```'
+            echo
+            echo "The cluster is new, so redeploy apps from their repos (e.g. oura_health_app). It is torn down again at 06:00 UTC."
+          } >> "$GITHUB_STEP_SUMMARY"

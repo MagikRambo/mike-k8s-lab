@@ -10,8 +10,13 @@ dns_prefix   = "mike-dev"
 # Raise one minor version at a time (AKS can't skip minors).
 kubernetes_version = "1.35"
 
-node_count = 1
-vm_size    = "Standard_B2s"
+# 4 vCPU / 16 GB, sized for the platform stack in docs/platform-roadmap.md.
+# Not B-series: always-on controllers would use up burst credits and get
+# throttled. Costs ~$126/mo if left running 24/7, so rely on the nightly
+# tear-down.
+node_count      = 1
+vm_size         = "Standard_D4as_v5"
+os_disk_size_gb = 32
 
 acr_name = "magikrambo"
 acr_sku  = "Basic"

@@ -7,7 +7,7 @@ they land.
 ## Where we are today
 
 - One AKS cluster (`mike-dev-aks`) running Kubernetes 1.35, with a single
-  `Standard_B2s` node.
+  `Standard_D4as_v5` node (see Step 0).
 - Terraform manages the resource group, cluster, container registry (ACR), and
   the role that lets the cluster pull images. GitHub Actions runs plan and
   apply, with credentials loaded from 1Password.
@@ -30,16 +30,51 @@ Keeping this line clean avoids two tools fighting over the same resource.
 
 ## Step 0: Make room
 
-A B2s has 4 GB of memory, of which about 2.8 GB is left for pods, and the AKS
-system pods already use a big part of that. A typical platform stack needs
-roughly 2–4 GB more.
+A B2s has 4 GB of memory, of which about 2.7 GB is left for pods, and the AKS
+system pods and the app already request 1.2 GB of it and 61% of its CPU. The
+full platform stack below needs roughly 4.5–7 GB and 1.5–2.5 more cores.
 
-- [ ] Change `vm_size` to `Standard_B4ms` (16 GB) in
-      `terraform/dev/mike-dev-aks.tfvars`, **or** set `node_count = 2`.
+- [x] Change `vm_size` to `Standard_D4as_v5` (4 vCPU, 16 GB) in
+      `terraform/dev/mike-dev-aks.tfvars`. That leaves about 12 GB for pods,
+      enough for every layer below. It's not a B-series size on purpose:
+      burstable VMs only guarantee part of their CPU, and the always-on
+      controllers below (Prometheus, Argo CD, Kyverno) would use up the burst
+      credits and get throttled. D4as_v5 costs about the same as a B4ms.
       `temporary_name_for_rotation` lets AKS swap the node size without
       recreating the cluster.
-- [ ] Keep using the tear-down and spin-up workflows to control cost: run the
-      cluster only while you're working on it.
+- [x] Shrink the node OS disk to 32 GB (`os_disk_size_gb`). The 128 GB default
+      is billed as a Premium P10 (~$20/mo); 32 GB is a P4 (~$5/mo).
+- [x] Tear the cluster down every night (the Tear Down workflow runs on a
+      schedule) and bring it back with Spin up while you're working on it.
+- [ ] Decide on the network policy engine (Layer 5) now: changing
+      `network_profile` later recreates the cluster.
+
+### Cost and credits
+
+The subscription runs on Visual Studio credits with the spending limit on.
+When the month's credit runs out, Azure disables the subscription until the
+next billing month.
+
+| | 24/7 | ~8 h on weekdays |
+| --- | --- | --- |
+| Node (D4as_v5) | ~$126 | ~$30 |
+| Load balancer, 2 public IPs, OS and data disks | ~$34 | ~$8 |
+| ACR (kept through tear-downs) | ~$5 | ~$5 |
+| **Total** | **~$165** | **~$45** |
+
+A fully built cluster left running costs more than even the $150 Enterprise
+credit, so the nightly tear-down is required, not optional.
+
+Things to plan around because the cluster is rebuilt often:
+
+- **Let's Encrypt** (Layer 2) allows only 5 duplicate certificates per week.
+  Use the staging issuer while experimenting.
+- **Metrics and logs** (Layer 4) on in-cluster disks are lost on each
+  tear-down.
+- **Velero backups** (Layer 6) need a storage account outside `terraform/`,
+  for example in `bootstrap/`, so they survive a tear-down.
+- **Argo CD** (Layer 1) makes the rebuild cheap: Spin up brings back the
+  cluster, and Argo CD brings back everything in it.
 
 ## Layer 1: GitOps
 
