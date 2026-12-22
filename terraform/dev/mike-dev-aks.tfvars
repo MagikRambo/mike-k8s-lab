@@ -1,5 +1,7 @@
 # Values for the mike-dev-aks environment.
 # Pass with: terraform plan -var-file=dev/mike-dev-aks.tfvars
+# Names, VM size, OS disk, version and region are repeated in
+# .claude/skills/spin-up-cluster/SKILL.md: update it when they change.
 
 resource_group_name = "mike-dev-rg"
 location            = "East US"
