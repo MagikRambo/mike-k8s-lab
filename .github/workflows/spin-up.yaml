@@ -3,6 +3,7 @@
 # recreates only the cluster and its AcrPull role. It's a no-op if the
 # cluster is already up. App deployments live in each app repo
 # (e.g. oura_health_app).
+# If you change what this file does, update .claude/skills/spin-up-cluster/SKILL.md too.
 
 name: Spin up
 

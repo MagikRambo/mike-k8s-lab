@@ -3,6 +3,7 @@
 # and can be run by hand. Only the cluster (and its AcrPull role) is
 # destroyed: the resource group and ACR stay, so pushed images survive.
 # Bring the cluster back with the Spin up workflow.
+# If you change what this file does, update .claude/skills/spin-up-cluster/SKILL.md too.
 
 name: Tear Down
 
