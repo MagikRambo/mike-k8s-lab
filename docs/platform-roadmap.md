@@ -7,7 +7,7 @@ they land.
 ## Where we are today
 
 - One AKS cluster (`mike-dev-aks`) running Kubernetes 1.35, with a single
-  `Standard_D4as_v5` node (see Step 0).
+  `Standard_D4as_v5` node and Azure CNI Overlay with Cilium (see Step 0).
 - Terraform manages the resource group, cluster, container registry (ACR), and
   the role that lets the cluster pull images. GitHub Actions runs plan and
   apply, with credentials loaded from 1Password.
@@ -46,8 +46,17 @@ full platform stack below needs roughly 4.5–7 GB and 1.5–2.5 more cores.
       is billed as a Premium P10 (~$20/mo); 32 GB is a P4 (~$5/mo).
 - [x] Tear the cluster down every night (the Tear Down workflow runs on a
       schedule) and bring it back with Spin up while you're working on it.
-- [ ] Decide on the network policy engine (Layer 5) now: changing
-      `network_profile` later recreates the cluster.
+- [x] Decide on the network policy engine (Layer 5) now, because changing it
+      later replaces the cluster: **Azure CNI powered by Cilium**
+      (`network_data_plane` and `network_policy` set to `cilium` in
+      `terraform/main.tf`). The cluster already ran Azure CNI Overlay, which
+      Cilium builds on.
+      - Free. Only the optional Advanced Container Networking Services add-on
+        (Hubble UI, FQDN and L7 policies) is billed; leave it off.
+      - Enforces standard Kubernetes `NetworkPolicy`, all Layer 5 needs, and
+        replaces kube-proxy. Costs about 300–500 MB of node memory.
+      - Rejected: Azure NPM (being retired) and Calico (more components for
+        nothing extra here).
 
 ### Cost and credits
 
@@ -141,10 +150,11 @@ alerts that matter instead of noise.
   - no `:latest` image tags
   - every pod sets CPU and memory requests and limits
   - images must come from `magikrambo.azurecr.io`
-- [ ] **Network policies**: default-deny between namespaces. This needs a
-      network policy engine (e.g. Azure CNI powered by Cilium), set in
-      Terraform's `network_profile`. ⚠️ Changing it **recreates the cluster**,
-      so decide early.
+- [ ] **Network policies**: default-deny between namespaces. The engine is
+      already in place (Cilium, chosen in Step 0), so this layer is only the
+      `NetworkPolicy` manifests, delivered through Argo CD. Allow DNS
+      (`kube-dns` in `kube-system`) in every default-deny namespace, or
+      lookups break.
 - [ ] **Trivy Operator**: scans running images for known vulnerabilities.
 
 **You learn:** guardrails written as code, and least privilege between
