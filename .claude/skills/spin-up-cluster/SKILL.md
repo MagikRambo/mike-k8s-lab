@@ -81,6 +81,7 @@ gh run view "$RUN_ID" --repo MagikRambo/mike-k8s-lab --log-failed | tail -50
 | `K8sVersionNotSupported` | `kubernetes_version` in the tfvars has left AKS support | `az aks get-versions -l eastus -o table`, then a PR to raise it |
 | `SkuNotAvailable` | The VM size is restricted in the region | `az vm list-skus -l eastus --size <vm_size> -o table` |
 | 1Password step fails | `OP_SERVICE_ACCOUNT_TOKEN` secret expired or the vault item moved | Tell the user |
+| `Reconcile managed identity credential failed` ... `NotFound` | Azure created the new cluster seconds after deleting one with the same name (a change that replaces the cluster, e.g. `network_data_plane`). The cluster is left `Failed`, still billed, and not in Terraform state, so Spin up and Tear Down can't fix it | Confirm with `az aks show` that it's `Failed`, ask the user, then `az aks delete -g mike-dev-rg -n mike-dev-aks --yes`, wait about 5 minutes, and run Spin up again |
 | Subscription disabled | Monthly Visual Studio credit spent (spending limit is on) | Nothing to fix until the next billing month; tell the user |
 
 ### 4. Refresh the kubeconfig
