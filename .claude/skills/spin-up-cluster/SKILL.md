@@ -39,6 +39,9 @@ az account show --query name -o tsv   # if this fails, ask the user to run: ! az
 
 If either fails, stop and ask the user to log in.
 
+If `MagikRambo` isn't the active `gh` account, don't switch accounts. Run the
+`gh` commands with `export GH_TOKEN=$(gh auth token -u MagikRambo)`.
+
 ### 2. Check whether the cluster is already up
 
 ```bash
