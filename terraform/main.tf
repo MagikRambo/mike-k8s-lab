@@ -32,6 +32,22 @@ resource "azurerm_kubernetes_cluster" "main" {
     }
   }
 
+  # Azure CNI Overlay with the Cilium data plane, which also enforces
+  # NetworkPolicy (docs/platform-roadmap.md, Layer 5). The plugin, mode and
+  # CIDRs match what AKS already picked, so they're declared to stop drift.
+  # Changing the data plane or policy engine replaces the cluster.
+  network_profile {
+    network_plugin      = "azure"
+    network_plugin_mode = "overlay"
+    network_data_plane  = "cilium"
+    network_policy      = "cilium"
+    pod_cidr            = "10.244.0.0/16"
+    service_cidr        = "10.0.0.0/16"
+    dns_service_ip      = "10.0.0.10"
+    load_balancer_sku   = "standard"
+    outbound_type       = "loadBalancer"
+  }
+
   identity {
     type = "SystemAssigned"
   }
